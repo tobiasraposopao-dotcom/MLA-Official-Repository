@@ -1,36 +1,47 @@
-# This is a basic workflow to help you get started with Actions
+name: MLA Desktop - verificacao inicial
 
-name: CI
-
-# Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
   push:
-    branches: [ "main" ]
+    branches: [main]
+    paths:
+      - "desktop/installer/**"
+      - ".github/workflows/build-mla.yml"
   pull_request:
-    branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
+    branches: [main]
+    paths:
+      - "desktop/installer/**"
+      - ".github/workflows/build-mla.yml"
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+
 jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
+  verificar-arquivos:
+    name: Verificar arquivos de instalacao
     runs-on: ubuntu-latest
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+      - name: Baixar os arquivos do repositorio
+        uses: actions/checkout@v4
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
-
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Verificar se os arquivos existem
         run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+          test -f desktop/installer/build-iso.sh
+          test -f desktop/installer/packages.list
+          echo "Arquivos principais encontrados."
+
+      - name: Verificar a sintaxe do script
+        run: |
+          bash -n desktop/installer/build-iso.sh
+          echo "Sintaxe do script Bash valida."
+
+      - name: Verificar a lista de programas
+        run: |
+          grep -Ev '^[[:space:]]*(#|$)' desktop/installer/packages.list | grep -q .
+          echo "A lista de programas nao esta vazia."
+
+      - name: Informar o que este teste verificou
+        run: |
+          echo "Verificacoes iniciais concluidas."
+          echo "A ISO ainda NAO foi compilada neste workflow."
+          echo "A compilacao real sera adicionada depois que a configuracao do live-build for validada."
