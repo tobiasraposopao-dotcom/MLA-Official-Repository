@@ -1,0 +1,125 @@
+name: MLA Desktop - visualização ao vivo protegida
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Número da execução que publicou o artefato MLA-Desktop-ISO-e-teste-visual"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: mla-live-view
+  cancel-in-progress: true
+
+jobs:
+  assistir:
+    name: Abrir visualização protegida do MLA Desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Baixar a ISO da execução escolhida
+        uses: actions/download-artifact@v4
+        with:
+          name: MLA-Desktop-ISO-e-teste-visual
+          path: ./entrada
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Instalar QEMU, noVNC e ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 novnc websockify curl
+
+      - name: Verificar configuração segura
+        env:
+          CLOUDFLARED_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARED_TUNNEL_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARED_TUNNEL_TOKEN" ]; then
+            echo "::error::Falta configurar o segredo CLOUDFLARED_TUNNEL_TOKEN."
+            exit 1
+          fi
+          ISO="$(find entrada -type f -name '*.iso' -print -quit)"
+          if [ -z "$ISO" ]; then
+            echo "::error::Não encontrei uma ISO no artefato escolhido."
+            find entrada -maxdepth 3 -type f -print
+            exit 1
+          fi
+          echo "ISO encontrada: $ISO"
+          echo "ISO_PATH=$ISO" >> "$GITHUB_ENV"
+
+      - name: Iniciar a máquina virtual e a página noVNC
+        run: |
+          set -eu
+          qemu-system-x86_64 \
+            -machine accel=tcg \
+            -m 4096 \
+            -smp 2 \
+            -vga std \
+            -cdrom "$ISO_PATH" \
+            -boot d \
+            -vnc 127.0.0.1:0 \
+            -no-reboot \
+            > qemu-live.log 2>&1 &
+          echo "$!" > qemu.pid
+
+          for i in $(seq 1 30); do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/5900' 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if ! timeout 2 bash -c '</dev/tcp/127.0.0.1/5900' 2>/dev/null; then
+            cat qemu-live.log
+            echo "::error::A porta VNC local não iniciou."
+            exit 1
+          fi
+
+          websockify --web=/usr/share/novnc/ 127.0.0.1:6080 127.0.0.1:5900 > novnc.log 2>&1 &
+          echo "$!" > novnc.pid
+          for i in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:6080/vnc.html >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:6080/vnc.html >/dev/null
+          echo "QEMU e noVNC iniciaram localmente."
+          echo "A página remota só deve ser publicada por uma rota Cloudflare Access protegida."
+
+      - name: Conectar ao túnel protegido
+        env:
+          CLOUDFLARED_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARED_TUNNEL_TOKEN }}
+        run: |
+          set +x
+          curl --fail --silent --show-error https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
+          sudo install -m 0755 cloudflared /usr/local/bin/cloudflared
+          cloudflared --no-autoupdate tunnel run --token "$CLOUDFLARED_TUNNEL_TOKEN" > cloudflared.log 2>&1 &
+          echo "$!" > cloudflared.pid
+          echo "Aguardando o túnel conectar..."
+          for i in $(seq 1 30); do
+            if grep -Eqi 'Registered tunnel connection|Connection .*registered' cloudflared.log; then
+              echo "Túnel conectado. A sessão ficará ativa por até 30 minutos."
+              break
+            fi
+            if ! kill -0 "$(cat cloudflared.pid)" 2>/dev/null; then
+              cat cloudflared.log
+              echo "::error::O túnel encerrou antes de conectar."
+              exit 1
+            fi
+            sleep 2
+          done
+          sleep 1800
+
+      - name: Encerrar a sessão e guardar logs sem credenciais
+        if: always()
+        run: |
+          for f in cloudflared.pid novnc.pid qemu.pid; do
+            if [ -f "$f" ]; then kill "$(cat "$f")" 2>/dev/null || true; fi
+          done
+          echo "Sessão de visualização encerrada."
