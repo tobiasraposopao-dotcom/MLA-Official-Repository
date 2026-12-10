@@ -71,7 +71,7 @@ jobs:
       - name: Instalar QEMU para teste visual
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86
+          sudo apt-get install -y qemu-system-x86 python3-pil
 
       - name: Tentar iniciar a ISO em uma máquina virtual
         continue-on-error: true
@@ -119,6 +119,24 @@ jobs:
           wait "$QEMU_PID" || true
           test -s build/mla-boot-screen.ppm
           echo "Captura de tela criada. Ela precisa ser examinada para confirmar o que apareceu na inicialização."
+
+      - name: Converter captura para PNG
+        if: always()
+        run: |
+          if [ -s build/mla-boot-screen.ppm ]; then
+            python3 -c 'from PIL import Image; Image.open("build/mla-boot-screen.ppm").save("build/mla-boot-screen.png")'
+          fi
+
+      - name: Publicar captura pequena para inspeção
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MLA-Desktop-Captura-de-Tela
+          path: |
+            build/mla-boot-screen.png
+            build/mla-qemu.log
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Guardar ISO e evidências do teste
         if: always()
