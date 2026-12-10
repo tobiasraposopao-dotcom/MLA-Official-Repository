@@ -6,74 +6,50 @@ Permitir que uma pessoa autorizada veja, pelo navegador, a tela da máquina virt
 
 ## Estado
 
-**Planejamento iniciado; transmissão ao vivo ainda não implementada nem testada.**
+**Protótipo atualizado para Quick Tunnel protegido por e-mail. Ainda não foi executado nem validado de ponta a ponta.**
 
-O workflow atual do GitHub Actions salva capturas de tela em intervalos. Isso não é transmissão ao vivo.
+O workflow do GitHub Actions inicia QEMU e noVNC localmente e, em seguida, tenta criar um endereço temporário Cloudflare `trycloudflare.com` protegido por autenticação de e-mail. Isso é transmissão interativa da tela durante a execução, não uma gravação.
 
-## Como deverá funcionar
+## Segurança
 
-1. O GitHub Actions inicia o QEMU com a ISO experimental.
-2. Um servidor de visualização fica disponível somente durante o teste.
-3. Uma ponte de rede autenticada permite a conexão do navegador.
-4. Ao terminar o teste, o QEMU e a ponte são encerrados.
-
-## Segurança obrigatória
-
-- Nunca publicar VNC, noVNC ou outra porta de controle sem autenticação.
-- Nunca colocar tokens, senhas ou chaves diretamente no código do repositório.
-- Credenciais devem ser guardadas em GitHub Actions Secrets.
-- A página de visualização deve exigir autenticação antes de mostrar a tela.
-- Não transmitir áudio, arquivos pessoais ou outras informações do computador de quem desenvolve.
-- Encerrar automaticamente a sessão ao final do workflow.
-- Não habilitar comandos remotos, teclado ou mouse na primeira versão: somente assistir.
-
-## O que falta antes de programar a transmissão
-
-É necessário que o responsável pela conta configure um serviço de túnel seguro e forneça a credencial por meio de GitHub Actions Secrets. Uma opção a avaliar é um túnel autenticado com proteção de acesso. A escolha depende de uma conta de serviço e das configurações de autenticação disponíveis.
-
-**Não usar um túnel público sem proteção.** Sem o serviço e a credencial, não há como criar um endereço de visualização ao vivo com segurança.
-
-## Testes necessários
-
-- Confirmar que a tela do QEMU aparece no navegador.
-- Confirmar que uma pessoa sem autorização não consegue assistir.
-- Confirmar que o endereço deixa de funcionar quando o workflow termina.
-- Confirmar que nenhum segredo aparece nos logs ou artefatos.
-
-## Limitações
-
-O GitHub-hosted runner é temporário. A visualização só poderá funcionar enquanto a execução estiver ativa, dentro dos limites de duração do GitHub Actions. Isso não transforma o runner em um computador permanente.
-
-
-## Protótipo preparado no GitHub Actions
-
-Foi adicionado o workflow manual `.github/workflows/mla-live-view.yml`. Ele baixa a ISO de uma execução anterior, inicia QEMU com VNC preso a `127.0.0.1`, publica a página noVNC somente em `127.0.0.1:6080` e inicia o conector `cloudflared`.
-
-O workflow **não cria sozinho** a conta Cloudflare, o domínio, a política de acesso nem o túnel. Ele só deve ser executado depois de toda a proteção abaixo estar pronta.
-
-### Configuração necessária (com ajuda de um adulto responsável)
-
-1. Na conta Cloudflare, criar um Cloudflare Tunnel gerenciado remotamente.
-2. Antes de publicar a rota, criar uma aplicação Access do tipo Self-hosted para o endereço escolhido e uma política **Allow** que permita somente a identidade autorizada. Não criar política Bypass nem deixar a aplicação sem política.
-3. Na rota pública do túnel, apontar o serviço para `http://localhost:6080` e ativar **Protect with Access**, informando o team name e o AUD da aplicação.
-4. Copiar o token do túnel e cadastrá-lo no repositório GitHub em **Settings → Secrets and variables → Actions → New repository secret**, com o nome exato `CLOUDFLARED_TUNNEL_TOKEN`.
-5. Nunca enviar o token no chat, em issues, em arquivos do repositório ou em logs. Se for exposto, revogar/rotacionar o token no painel Cloudflare.
-
-A documentação oficial recomenda criar a aplicação Access antes da rota do túnel, pois uma rota sem Access pode ficar acessível a qualquer pessoa. Também orienta ativar Protect with Access para validar o token no conector.
-
-### Como executar depois da configuração
-
-1. Abrir **Actions → MLA Desktop - visualização ao vivo protegida**.
-2. Selecionar **Run workflow**.
-3. Informar o número da execução que publicou o artefato `MLA-Desktop-ISO-e-teste-visual`.
-4. Abrir o endereço protegido configurado no Cloudflare; a página noVNC fica em `/vnc.html?autoconnect=true&resize=scale`.
-5. A sessão termina automaticamente após até 30 minutos ou quando a execução for cancelada.
-
-### Limites e validação
-
-- O workflow é experimental e ainda não foi executado. A configuração Cloudflare e o segredo ainda não foram fornecidos.
-- O túnel não deve ser iniciado antes de Access estar configurado e validado.
+- VNC e noVNC escutam somente em `127.0.0.1` no runner.
+- O Quick Tunnel usa `--allowed-mail`, que exige um PIN enviado ao e-mail permitido.
+- Nunca publicar VNC/noVNC sem autenticação.
+- Nunca colocar tokens, senhas ou e-mails privados diretamente no código, issues ou logs.
+- O e-mail permitido fica em GitHub Actions Secrets, com o nome `MLA_LIVE_VIEW_ALLOWED_EMAIL`.
+- A sessão encerra quando o workflow termina ou é cancelado.
 - A primeira versão é somente para assistir; não habilita controle remoto intencional.
-- VNC e noVNC escutam somente no endereço local do runner; a publicação externa depende do túnel protegido.
-- A tela poderá mostrar o menu de inicialização ou erros, e não necessariamente a área de trabalho. O resultado precisa ser observado.
-- A máquina GitHub é temporária; o tempo máximo desta sessão foi definido em 45 minutos no workflow, com espera planejada de 30 minutos.
+
+## Preparação (com ajuda de um adulto responsável)
+
+1. Abra o repositório GitHub e vá a **Settings → Secrets and variables → Actions**.
+2. Clique em **New repository secret**.
+3. Em **Name**, escreva exatamente `MLA_LIVE_VIEW_ALLOWED_EMAIL`.
+4. Em **Secret**, coloque o e-mail do responsável que poderá assistir à tela.
+5. Salve. Não envie o e-mail nem códigos PIN pelo chat.
+
+Não é necessário configurar uma conta Cloudflare, domínio, Access Application ou token de túnel para este método. O recurso de Quick Tunnel protegido por e-mail requer uma versão recente do `cloudflared` (2026.9.2 ou posterior, conforme a documentação consultada).
+
+## Como executar
+
+1. Abra **Actions → MLA Desktop - visualização ao vivo protegida**.
+2. Selecione **Run workflow**.
+3. Informe o número da execução que publicou o artefato `MLA-Desktop-ISO-e-teste-visual`.
+4. Inicie a execução.
+5. Quando o passo do Quick Tunnel mostrar o endereço temporário `trycloudflare.com`, abra-o acrescentando `/vnc.html?autoconnect=true&resize=scale`.
+6. Na página de autenticação, o responsável digita o e-mail autorizado e depois o PIN recebido. Nunca compartilhe o PIN.
+7. O endereço muda em cada execução e deixa de funcionar quando o processo termina.
+
+## Limitações e validação
+
+- O workflow é experimental e ainda não foi executado após esta alteração.
+- É necessário confirmar que o artefato de ISO escolhido existe e que a máquina virtual inicia.
+- O runner hospedado pelo GitHub é temporário; o workflow permite até 30 minutos de visualização, dentro de um limite total de 45 minutos.
+- Quick Tunnels são destinados a testes e desenvolvimento, não têm garantia de disponibilidade.
+- A tela poderá mostrar o menu de inicialização ou erros, e não necessariamente a área de trabalho.
+- A autenticação por e-mail protege o acesso, mas o endereço temporário deve continuar sendo compartilhado somente com o responsável autorizado.
+
+## Documentação oficial
+
+- [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+- [Cloudflare: proteger Quick Tunnels com autenticação por e-mail](https://developers.cloudflare.com/changelog/post/2026-10-02-protected-quick-tunnels/)
