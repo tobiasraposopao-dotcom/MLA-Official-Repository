@@ -1,44 +1,40 @@
-# MLA Desktop — Instalador e construção da ISO
+# MLA Desktop — construção da ISO experimental
 
-Esta pasta reúne o começo do processo para construir a imagem instalável da MLA Desktop.
+Esta pasta contém os arquivos e instruções para a construção experimental da MLA Desktop.
 
-## Situação atual
+## Estado atual
 
-**Protótipo de construção — ainda não gera uma ISO de lançamento.**
+**A primeira ISO experimental foi gerada pelo GitHub Actions.** O workflow baixou a imagem oficial Ubuntu 26.04.1 Desktop amd64, verificou seu SHA-256 e tentou remasterizá-la com o `livefs-editor`, adicionando o identificador `/etc/mla-release`.
 
-O repositório ainda precisa definir e implementar a seleção final de pacotes, ambiente gráfico, identidade visual, instalador, configuração de inicialização e testes de hardware. A referência Ubuntu 26.04 LTS / x86-64 registrada em outros documentos é provisória e deve ser confirmada antes de uma compilação oficial.
+O workflow terminou com sucesso e publicou o artefato `MLA-Desktop-ISO-experimental`. Isso confirma que o processo de geração e publicação do arquivo terminou, mas **não confirma que a ISO inicializa, instala ou funciona corretamente em hardware real**.
+
+A imagem ainda é experimental: é uma Ubuntu Desktop remasterizada com identificação MLA, não uma distribuição totalmente personalizada. Tema, papel de parede, aplicativos próprios, instalador personalizado e testes de compatibilidade ainda precisam ser feitos.
 
 ## Arquivos
 
-- `build-iso.sh`: ponto de entrada experimental para preparar uma árvore de construção com GNU/Linux Live.
-- `packages.list`: lista inicial, intencionalmente pequena, de pacotes a avaliar.
+- `build-iso.sh`: rascunho anterior de construção com `live-build`; ainda não é o processo usado pelo workflow atual.
+- `packages.list`: lista inicial de pacotes para avaliação futura.
+- `mla-release`: identificação da edição experimental incluída na imagem.
+- `../../.github/workflows/build-mla.yml`: workflow que gera e publica o artefato experimental.
 
-## Requisitos previstos
+## Construir pelo GitHub
 
-- Máquina de construção Ubuntu ou Debian compatível, x86-64.
-- Acesso à internet e espaço livre em disco suficiente para baixar pacotes e montar a imagem.
-- Ferramentas `live-build`, `debootstrap`, `squashfs-tools`, `xorriso` e `grub-pc-bin`/`grub-efi-amd64-bin`.
-- Executar a compilação em máquina virtual ou ambiente descartável, não no computador principal.
+O workflow pode ser executado pelo GitHub Actions. Ele baixa a imagem-base, verifica o checksum, executa a remasterização, verifica a existência da ISO e publica o artefato.
 
-## Uso experimental
+O arquivo fica disponível na página da execução, na seção **Artifacts**, como `MLA-Desktop-ISO-experimental`. O artefato é temporário e expira conforme a retenção configurada no workflow.
 
-Na pasta `desktop/installer`:
+## Limitações e segurança
 
-```bash
-chmod +x build-iso.sh
-./build-iso.sh
-```
+- Uma execução verde confirma que as etapas automatizadas terminaram sem erro; não substitui um teste de inicialização.
+- A ISO ainda não foi validada em uma máquina virtual nem em computador físico.
+- Não instale esta imagem em um computador com arquivos importantes.
+- Antes de qualquer instalação futura, faça backup e confirme cuidadosamente o disco de destino.
+- O computador de quem está desenvolvendo não precisa receber programas: a construção é feita no GitHub Actions.
+ 
+## Próximas etapas
 
-O script prepara a configuração inicial e chama o processo de construção. A compatibilidade de `live-build` com a versão-base escolhida precisa ser validada; se a ferramenta rejeitar a distribuição, não tente substituir o codinome por outro sem atualizar a documentação e testar a base.
-
-## Antes de publicar uma ISO
-
-1. Confirmar a versão-base e a arquitetura suportada.
-2. Definir o ambiente gráfico, o instalador e os pacotes.
-3. Incluir somente software que possa ser redistribuído legalmente.
-4. Construir em ambiente limpo e reproduzível.
-5. Testar inicialização UEFI e, se pretendido, BIOS legado em máquinas virtuais.
-6. Testar instalação, rede, áudio, vídeo, armazenamento, suspensão e atualizações.
-7. Gerar SHA-256, notas da versão e instruções de recuperação.
-
-**Aviso:** nenhuma ISO oficial foi gerada ou validada por este commit. Não use uma imagem experimental para instalar em um computador com dados importantes.
+1. Fazer um teste de inicialização automatizado em ambiente remoto, sem instalar programas no computador do usuário.
+2. Registrar o resultado desse teste.
+3. Personalizar identidade visual e seleção de aplicativos.
+4. Repetir a construção e os testes a cada versão.
+5. Só considerar uma versão de lançamento depois de testes de instalação, hardware, atualizações e recuperação.
