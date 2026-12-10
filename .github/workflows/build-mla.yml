@@ -78,6 +78,7 @@ jobs:
         run: |
           set -eu
           rm -f /tmp/mla-qemu-monitor.sock build/mla-boot-screen.ppm
+          mkdir -p build/mla-boot-frames
           qemu-system-x86_64 \
             -machine accel=tcg \
             -m 4096 \
@@ -99,32 +100,45 @@ jobs:
             cat build/mla-qemu.log || true
             exit 1
           fi
-          echo "A máquina virtual está tentando iniciar a ISO por até 120 segundos."
-          sleep 120
+          echo "A máquina virtual tentará iniciar a ISO. Salvando uma captura a cada 10 segundos por até 120 segundos."
           python3 - <<'PY'
-          import socket, time
+          import os, socket, time
           sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           sock.connect("/tmp/mla-qemu-monitor.sock")
           time.sleep(1)
-          sock.recv(4096)
-          sock.sendall(b"screendump build/mla-boot-screen.ppm\n")
-          time.sleep(3)
           try:
-              print(sock.recv(4096).decode("utf-8", "replace"))
+              sock.recv(4096)
           except Exception:
               pass
+          for frame in range(1, 13):
+              path = f"build/mla-boot-frames/frame-{frame:02d}.ppm"
+              sock.sendall(f"screendump {path}\n".encode())
+              time.sleep(1)
+              try:
+                  response = sock.recv(4096).decode("utf-8", "replace")
+                  print(f"Captura {frame}/12: {response.strip()}")
+              except Exception:
+                  pass
+              time.sleep(9)
           sock.sendall(b"quit\n")
           sock.close()
           PY
           wait "$QEMU_PID" || true
-          test -s build/mla-boot-screen.ppm
-          echo "Captura de tela criada. Ela precisa ser examinada para confirmar o que apareceu na inicialização."
+          echo "Capturas sequenciais concluídas. Elas mostram momentos diferentes do teste, não uma transmissão ao vivo."
 
       - name: Converter captura para PNG
         if: always()
         run: |
           if [ -s build/mla-boot-screen.ppm ]; then
             python3 -c 'from PIL import Image; Image.open("build/mla-boot-screen.ppm").save("build/mla-boot-screen.png")'
+          fi
+          if [ -d build/mla-boot-frames ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          for source in sorted(Path("build/mla-boot-frames").glob("*.ppm")):
+              Image.open(source).save(source.with_suffix(".png"))
+          PY
           fi
 
       - name: Publicar captura pequena para inspeção
@@ -134,6 +148,7 @@ jobs:
           name: MLA-Desktop-Captura-de-Tela
           path: |
             build/mla-boot-screen.png
+            build/mla-boot-frames/*.png
             build/mla-qemu.log
           if-no-files-found: warn
           retention-days: 3
@@ -146,6 +161,7 @@ jobs:
           path: |
             build/MLA-Desktop-Experimental-amd64.iso
             build/mla-boot-screen.ppm
+            build/mla-boot-frames/*.ppm
             build/mla-qemu.log
           if-no-files-found: warn
           retention-days: 3
