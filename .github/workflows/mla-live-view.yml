@@ -36,12 +36,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 novnc websockify curl
 
-      - name: Verificar configuração segura
+      - name: Verificar configuração e localizar ISO
         env:
-          CLOUDFLARED_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARED_TUNNEL_TOKEN }}
+          MLA_LIVE_VIEW_ALLOWED_EMAIL: ${{ secrets.MLA_LIVE_VIEW_ALLOWED_EMAIL }}
         run: |
-          if [ -z "$CLOUDFLARED_TUNNEL_TOKEN" ]; then
-            echo "::error::Falta configurar o segredo CLOUDFLARED_TUNNEL_TOKEN."
+          if [ -z "$MLA_LIVE_VIEW_ALLOWED_EMAIL" ]; then
+            echo "::error::Falta o segredo MLA_LIVE_VIEW_ALLOWED_EMAIL. Cadastre o e-mail autorizado em GitHub Actions Secrets."
             exit 1
           fi
           ISO="$(find entrada -type f -name '*.iso' -print -quit)"
@@ -50,10 +50,10 @@ jobs:
             find entrada -maxdepth 3 -type f -print
             exit 1
           fi
-          echo "ISO encontrada: $ISO"
+          echo "ISO encontrada."
           echo "ISO_PATH=$ISO" >> "$GITHUB_ENV"
 
-      - name: Iniciar a máquina virtual e a página noVNC
+      - name: Iniciar a máquina virtual e a página noVNC local
         run: |
           set -eu
           qemu-system-x86_64 \
@@ -89,34 +89,47 @@ jobs:
             sleep 1
           done
           curl --fail --silent http://127.0.0.1:6080/vnc.html >/dev/null
-          echo "QEMU e noVNC iniciaram localmente."
-          echo "A página remota só deve ser publicada por uma rota Cloudflare Access protegida."
+          echo "QEMU e noVNC iniciaram somente localmente."
 
-      - name: Conectar ao túnel protegido
+      - name: Iniciar Quick Tunnel com autenticação por e-mail
         env:
-          CLOUDFLARED_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARED_TUNNEL_TOKEN }}
+          MLA_LIVE_VIEW_ALLOWED_EMAIL: ${{ secrets.MLA_LIVE_VIEW_ALLOWED_EMAIL }}
         run: |
+          set -eu
           set +x
           curl --fail --silent --show-error https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
           sudo install -m 0755 cloudflared /usr/local/bin/cloudflared
-          cloudflared --no-autoupdate tunnel run --token "$CLOUDFLARED_TUNNEL_TOKEN" > cloudflared.log 2>&1 &
+          cloudflared --version
+          cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 --allowed-mail "$MLA_LIVE_VIEW_ALLOWED_EMAIL" > cloudflared.log 2>&1 &
           echo "$!" > cloudflared.pid
-          echo "Aguardando o túnel conectar..."
-          for i in $(seq 1 30); do
-            if grep -Eqi 'Registered tunnel connection|Connection .*registered' cloudflared.log; then
-              echo "Túnel conectado. A sessão ficará ativa por até 30 minutos."
-              break
+
+          echo "Aguardando o endereço temporário protegido..."
+          for i in $(seq 1 60); do
+            if grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cloudflared.log | head -n 1 > tunnel-url.txt; then
+              if [ -s tunnel-url.txt ]; then
+                break
+              fi
             fi
             if ! kill -0 "$(cat cloudflared.pid)" 2>/dev/null; then
               cat cloudflared.log
-              echo "::error::O túnel encerrou antes de conectar."
+              echo "::error::O Quick Tunnel encerrou antes de iniciar."
               exit 1
             fi
             sleep 2
           done
+
+          if [ ! -s tunnel-url.txt ]; then
+            cat cloudflared.log
+            echo "::error::Não foi possível encontrar o endereço do Quick Tunnel."
+            exit 1
+          fi
+          echo "Endereço temporário criado. Abra o endereço abaixo e acrescente /vnc.html?autoconnect=true&resize=scale:"
+          cat tunnel-url.txt
+          echo "A autenticação será feita por código enviado ao e-mail autorizado."
+          echo "A sessão ficará ativa por até 30 minutos."
           sleep 1800
 
-      - name: Encerrar a sessão e guardar logs sem credenciais
+      - name: Encerrar a sessão
         if: always()
         run: |
           for f in cloudflared.pid novnc.pid qemu.pid; do
