@@ -55,7 +55,7 @@ jobs:
           cat > build/acoes-mla.yml <<EOF
           - name: cp
             source: "$GITHUB_WORKSPACE/desktop/installer/mla-release"
-            dest: '$LAYERS[0]/etc/mla-release'
+            dest: '\\$LAYERS[0]/etc/mla-release'
           EOF
           sudo build/venv/bin/livefs-edit \
             build/ubuntu-base.iso \
