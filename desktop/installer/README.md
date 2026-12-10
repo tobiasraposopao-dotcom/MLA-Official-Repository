@@ -31,10 +31,16 @@ O arquivo fica disponível na página da execução, na seção **Artifacts**, c
 - Antes de qualquer instalação futura, faça backup e confirme cuidadosamente o disco de destino.
 - O computador de quem está desenvolvendo não precisa receber programas: a construção é feita no GitHub Actions.
  
+## Teste visual automatizado
+
+O workflow também tenta iniciar a ISO por até 120 segundos em uma máquina virtual QEMU no próprio servidor do GitHub Actions. Ele guarda uma captura da tela e o log do QEMU no artefato `MLA-Desktop-ISO-e-teste-visual`.
+
+Esse teste é uma tentativa de observação, não uma aprovação automática: a etapa pode falhar ou não conseguir mostrar a tela dentro do tempo disponível. Mesmo quando a captura é criada, uma pessoa ainda precisa examiná-la para verificar se o menu ou a área de trabalho realmente apareceu. Isso não testa instalação em disco nem compatibilidade com hardware físico.
+
 ## Próximas etapas
 
-1. Fazer um teste de inicialização automatizado em ambiente remoto, sem instalar programas no computador do usuário.
-2. Registrar o resultado desse teste.
+1. Examinar a captura de tela e o log gerados pelo teste QEMU.
+2. Corrigir eventuais problemas de inicialização.
 3. Personalizar identidade visual e seleção de aplicativos.
 4. Repetir a construção e os testes a cada versão.
 5. Só considerar uma versão de lançamento depois de testes de instalação, hardware, atualizações e recuperação.
