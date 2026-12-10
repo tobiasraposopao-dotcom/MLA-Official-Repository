@@ -1,4 +1,4 @@
-name: MLA Desktop - verificacao inicial
+name: MLA Desktop - construir ISO experimental
 
 on:
   push:
@@ -17,31 +17,61 @@ permissions:
   contents: read
 
 jobs:
-  verificar-arquivos:
-    name: Verificar arquivos de instalacao
+  construir-iso:
+    name: Montar ISO experimental da MLA Desktop
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
-      - name: Baixar os arquivos do repositorio
+      - name: Baixar os arquivos da MLA
         uses: actions/checkout@v4
 
-      - name: Verificar se os arquivos existem
+      - name: Liberar espaco no servidor
         run: |
-          test -f desktop/installer/build-iso.sh
-          test -f desktop/installer/packages.list
-          echo "Arquivos principais encontrados."
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+          df -h /
 
-      - name: Verificar a sintaxe do script
+      - name: Instalar ferramentas de montagem
         run: |
-          bash -n desktop/installer/build-iso.sh
-          echo "Sintaxe do script Bash valida."
+          sudo apt-get update
+          sudo apt-get install -y git curl xorriso squashfs-tools python3-debian python3-venv lz4
 
-      - name: Verificar a lista de programas
+      - name: Baixar a imagem oficial Ubuntu 26.04.1 Desktop
         run: |
-          grep -Ev '^[[:space:]]*(#|$)' desktop/installer/packages.list | grep -q .
-          echo "A lista de programas nao esta vazia."
+          mkdir -p build
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://releases.ubuntu.com/26.04/ubuntu-26.04.1-desktop-amd64.iso \
+            --output build/ubuntu-base.iso
+          echo "601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f  build/ubuntu-base.iso" | sha256sum --check
 
-      - name: Informar o que este teste verificou
+      - name: Instalar o personalizador de ISO
         run: |
-          echo "Verificacoes iniciais concluidas."
-          echo "A ISO ainda NAO foi compilada neste workflow."
-          echo "A compilacao real sera adicionada depois que a configuracao do live-build for validada."
+          git clone --depth 1 https://github.com/mwhudson/livefs-editor.git build/livefs-editor
+          python3 -m venv build/venv
+          build/venv/bin/pip install --upgrade pip
+          build/venv/bin/pip install ./build/livefs-editor
+
+      - name: Personalizar a imagem com a identidade MLA
+        run: |
+          cat > build/acoes-mla.yml <<EOF
+          - name: cp
+            source: "$GITHUB_WORKSPACE/desktop/installer/mla-release"
+            dest: '$LAYERS[0]/etc/mla-release'
+          EOF
+          sudo build/venv/bin/livefs-edit \
+            build/ubuntu-base.iso \
+            build/MLA-Desktop-Experimental-amd64.iso \
+            --action-yaml build/acoes-mla.yml
+
+      - name: Conferir se a ISO foi criada
+        run: |
+          test -s build/MLA-Desktop-Experimental-amd64.iso
+          xorriso -indev build/MLA-Desktop-Experimental-amd64.iso -toc
+          sha256sum build/MLA-Desktop-Experimental-amd64.iso
+
+      - name: Guardar a ISO para baixar
+        uses: actions/upload-artifact@v4
+        with:
+          name: MLA-Desktop-ISO-experimental
+          path: build/MLA-Desktop-Experimental-amd64.iso
+          if-no-files-found: error
+          retention-days: 3
