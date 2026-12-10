@@ -68,10 +68,66 @@ jobs:
           xorriso -indev build/MLA-Desktop-Experimental-amd64.iso -toc
           sha256sum build/MLA-Desktop-Experimental-amd64.iso
 
-      - name: Guardar a ISO para baixar
+      - name: Instalar QEMU para teste visual
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86
+
+      - name: Tentar iniciar a ISO em uma máquina virtual
+        continue-on-error: true
+        run: |
+          set -eu
+          rm -f /tmp/mla-qemu-monitor.sock build/mla-boot-screen.ppm
+          qemu-system-x86_64 \
+            -machine accel=tcg \
+            -m 4096 \
+            -smp 2 \
+            -vga std \
+            -cdrom build/MLA-Desktop-Experimental-amd64.iso \
+            -boot d \
+            -monitor unix:/tmp/mla-qemu-monitor.sock,server,nowait \
+            -display none \
+            -no-reboot \
+            > build/mla-qemu.log 2>&1 &
+          QEMU_PID=$!
+          for attempt in $(seq 1 30); do
+            if [ -S /tmp/mla-qemu-monitor.sock ]; then break; fi
+            sleep 1
+          done
+          if [ ! -S /tmp/mla-qemu-monitor.sock ]; then
+            echo "QEMU não abriu o monitor."
+            cat build/mla-qemu.log || true
+            exit 1
+          fi
+          echo "A máquina virtual está tentando iniciar a ISO por até 120 segundos."
+          sleep 120
+          python3 - <<'PY'
+          import socket, time
+          sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          sock.connect("/tmp/mla-qemu-monitor.sock")
+          time.sleep(1)
+          sock.recv(4096)
+          sock.sendall(b"screendump build/mla-boot-screen.ppm\n")
+          time.sleep(3)
+          try:
+              print(sock.recv(4096).decode("utf-8", "replace"))
+          except Exception:
+              pass
+          sock.sendall(b"quit\n")
+          sock.close()
+          PY
+          wait "$QEMU_PID" || true
+          test -s build/mla-boot-screen.ppm
+          echo "Captura de tela criada. Ela precisa ser examinada para confirmar o que apareceu na inicialização."
+
+      - name: Guardar ISO e evidências do teste
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MLA-Desktop-ISO-experimental
-          path: build/MLA-Desktop-Experimental-amd64.iso
-          if-no-files-found: error
+          name: MLA-Desktop-ISO-e-teste-visual
+          path: |
+            build/MLA-Desktop-Experimental-amd64.iso
+            build/mla-boot-screen.ppm
+            build/mla-qemu.log
+          if-no-files-found: warn
           retention-days: 3
