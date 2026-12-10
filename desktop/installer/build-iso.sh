@@ -4,7 +4,7 @@ set -Eeuo pipefail
 # MLA Desktop — experimental ISO build entry point.
 # Run this only in a disposable Ubuntu/Debian x86-64 build environment.
 
-SCRIPT_DIR="$(cd -- "$(dirname -- -- "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${BUILD_DIR:-"${SCRIPT_DIR}/work"}"
 DISTRO_CODENAME="${DISTRO_CODENAME:-resolute}"
 ARCHITECTURE="${ARCHITECTURE:-amd64}"
