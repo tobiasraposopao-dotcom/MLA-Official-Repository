@@ -123,7 +123,7 @@ jobs:
             echo "::error::Não foi possível encontrar o endereço do Quick Tunnel."
             exit 1
           fi
-          echo "Endereço temporário criado. Abra o endereço abaixo e acrescente /vnc.html?autoconnect=true&resize=scale:"
+          echo "Endereço temporário criado. Abra o endereço abaixo e acrescente /vnc.html?autoconnect=true&resize=scale&view_only=true:"
           cat tunnel-url.txt
           echo "A autenticação será feita por código enviado ao e-mail autorizado."
           echo "A sessão ficará ativa por até 30 minutos."
