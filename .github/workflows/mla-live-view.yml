@@ -99,30 +99,36 @@ jobs:
           set +x
           curl --fail --silent --show-error https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
           sudo install -m 0755 cloudflared /usr/local/bin/cloudflared
+          echo "Versão instalada:"
           cloudflared --version
-          cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 --allowed-mail "$MLA_LIVE_VIEW_ALLOWED_EMAIL" > cloudflared.log 2>&1 &
-          echo "$!" > cloudflared.pid
 
-          echo "Aguardando o endereço temporário protegido..."
+          # Registra também mensagens de diagnóstico para identificar falhas de inicialização.
+          cloudflared tunnel --no-autoupdate --loglevel debug --url http://127.0.0.1:6080 --allowed-mail "$MLA_LIVE_VIEW_ALLOWED_EMAIL" > cloudflared.log 2>&1 &
+          echo "$!" > cloudflared.pid
+          PID="$(cat cloudflared.pid)"
+          echo "Processo cloudflared iniciado; verificando a conexão..."
+
           for i in $(seq 1 60); do
-            if grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cloudflared.log | head -n 1 > tunnel-url.txt; then
-              if [ -s tunnel-url.txt ]; then
-                break
-              fi
+            if grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cloudflared.log | head -n 1 > tunnel-url.txt && [ -s tunnel-url.txt ]; then
+              break
             fi
-            if ! kill -0 "$(cat cloudflared.pid)" 2>/dev/null; then
-              cat cloudflared.log
-              echo "::error::O Quick Tunnel encerrou antes de iniciar."
+            STATE="$(ps -o stat= -p "$PID" 2>/dev/null | tr -d ' ' || true)"
+            if [ -z "$STATE" ] || [ "${STATE#Z}" != "$STATE" ]; then
+              echo "Diagnóstico do cloudflared:"
+              cat cloudflared.log || true
+              echo "::error::O cloudflared encerrou antes de criar o túnel. Confira a versão e a mensagem acima."
               exit 1
             fi
             sleep 2
           done
 
           if [ ! -s tunnel-url.txt ]; then
-            cat cloudflared.log
-            echo "::error::Não foi possível encontrar o endereço do Quick Tunnel."
+            echo "Diagnóstico do cloudflared:"
+            tail -n 100 cloudflared.log || true
+            echo "::error::O endereço do Quick Tunnel não apareceu dentro do tempo esperado."
             exit 1
           fi
+
           echo "Endereço temporário criado. Abra o endereço abaixo e acrescente /vnc.html?autoconnect=true&resize=scale&view_only=true:"
           cat tunnel-url.txt
           echo "A autenticação será feita por código enviado ao e-mail autorizado."
