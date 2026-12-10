@@ -1,0 +1,9 @@
+# Lista inicial para avaliação — não representa uma seleção final.
+# Manter a lista mínima até o ambiente gráfico e o instalador serem definidos.
+linux-image-amd64
+systemd-sysv
+network-manager
+sudo
+ca-certificates
+curl
+firefox
