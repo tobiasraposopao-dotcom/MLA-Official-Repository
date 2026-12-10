@@ -36,7 +36,7 @@ Não é necessário configurar uma conta Cloudflare, domínio, Access Applicatio
 2. Selecione **Run workflow**.
 3. Informe o número da execução que publicou o artefato `MLA-Desktop-ISO-e-teste-visual`.
 4. Inicie a execução.
-5. Quando o passo do Quick Tunnel mostrar o endereço temporário `trycloudflare.com`, abra-o acrescentando `/vnc.html?autoconnect=true&resize=scale`.
+5. Quando o passo do Quick Tunnel mostrar o endereço temporário `trycloudflare.com`, abra-o acrescentando `/vnc.html?autoconnect=true&resize=scale&view_only=true`.
 6. Na página de autenticação, o responsável digita o e-mail autorizado e depois o PIN recebido. Nunca compartilhe o PIN.
 7. O endereço muda em cada execução e deixa de funcionar quando o processo termina.
 
