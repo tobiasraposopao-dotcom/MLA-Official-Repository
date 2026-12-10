@@ -1,0 +1,5 @@
+NAME=Minhas Lembrancas Antigamente Desktop
+EDITION=MLA Desktop experimental
+BASE=Ubuntu 26.04.1 LTS
+ARCHITECTURE=amd64
+STATUS=experimental-not-for-production
