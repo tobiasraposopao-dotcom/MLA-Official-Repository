@@ -97,9 +97,25 @@ jobs:
         run: |
           set -eu
           set +x
-          curl --fail --silent --show-error https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
+          # Usa uma versão fixa conhecida que inclui --allowed-mail.
+          CLOUDFLARED_VERSION="2026.11.2"
+          curl --fail --location --show-error --retry 3 \
+            "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64" \
+            --output cloudflared
+          chmod 0755 cloudflared
+          echo "Verificando o arquivo baixado:"
+          file cloudflared
+          VERSION_OUTPUT="$(./cloudflared --version 2>&1)" || {
+            echo "$VERSION_OUTPUT"
+            echo "::error::O executável cloudflared não iniciou corretamente."
+            exit 1
+          }
+          echo "$VERSION_OUTPUT"
+          echo "$VERSION_OUTPUT" | grep -F "$CLOUDFLARED_VERSION" >/dev/null || {
+            echo "::error::A versão do cloudflared não corresponde à versão esperada."
+            exit 1
+          }
           sudo install -m 0755 cloudflared /usr/local/bin/cloudflared
-          echo "Versão instalada:"
           cloudflared --version
 
           # Registra também mensagens de diagnóstico para identificar falhas de inicialização.
