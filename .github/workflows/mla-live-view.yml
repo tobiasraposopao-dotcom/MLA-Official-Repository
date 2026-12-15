@@ -64,6 +64,9 @@ jobs:
             -cdrom "$ISO_PATH" \
             -boot d \
             -vnc 127.0.0.1:0 \
+            -serial file:boot-console.log \
+            -d guest_errors,unimp \
+            -D qemu-debug.log \
             -no-reboot \
             > qemu-live.log 2>&1 &
           echo "$!" > qemu.pid
@@ -158,3 +161,17 @@ jobs:
             if [ -f "$f" ]; then kill "$(cat "$f")" 2>/dev/null || true; fi
           done
           echo "Sessão de visualização encerrada."
+
+      - name: Publicar logs de inicialização
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MLA-Desktop-Boot-Logs
+          path: |
+            boot-console.log
+            qemu-debug.log
+            qemu-live.log
+            novnc.log
+            cloudflared.log
+          if-no-files-found: warn
+          retention-days: 7
